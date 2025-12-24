@@ -1,89 +1,52 @@
-import { Controller, Get, Post, Patch, Put, Delete, Body, Param, Query, } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Put, Delete, Body, Param, Query, NotFoundException, UseGuards } from '@nestjs/common';
 import { CreateUserDto } from './dto/create-user.dto';
 import { DeleteUserDto } from './dto/delete-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { plainToInstance } from 'class-transformer'
-
-import { User } from './dto/base-user.dto';
-
-/*
-  Design
-    * create  : POST    => name, email, phone, password
-    * delete  : DELETE  => id
-    * update  : PUT     => id[readonly], name, email, phone, password
-    - edit    : PATCH   => id[readonly], name, email, phone, password
-    * readall : GET     => limit
-    - readid  : GET     => param[id]
-*/
-
+import { UsersService } from './users.service';
+import { User } from './entities/user.entity';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 @Controller("users")
 export class UsersController {
-  // @Get()
-  // base(): any {
-  //   return "route: <i>/users</i>"
-  // }
+  constructor(private readonly usersService: UsersService) {}
 
-
-  // create a new user
   @Post()
   async createUser(@Body() user: CreateUserDto) {
-    return `User(${user.name}) Created Successfully`
+    const newUser = await this.usersService.create(user);
+    // Use plainToInstance/ClassSerializerInterceptor automatically if configured,
+    // but sometimes passing plain object bypasses it if not typed as User.
+    // However, returning "new User" should work if constructor handles it or assign.
+    // The issue is User entity doesn't have a constructor that takes partial.
+    // Let's rely on the interceptor.
+    return newUser;
   }
 
-
-  // delete an exist user
-  @Delete()
-  async deleteUser(@Body() user: DeleteUserDto) {
-    return `User(${user.id}) Deleted Successfully`
+  @UseGuards(JwtAuthGuard)
+  @Delete(":id")
+  async deleteUser(@Param("id") id: string) {
+    await this.usersService.remove(+id);
+    return `User(${id}) Deleted Successfully`;
   }
 
-
-  // update an exist user
+  @UseGuards(JwtAuthGuard)
   @Put(":id")
-  async updateUser(@Param("id") id, @Body() user: UpdateUserDto) {
-
-    return `User(${id}, ${user.name}, ${user.password}, ${user.email}, ${user.phone}) Updated Successfully`
+  async updateUser(@Param("id") id: string, @Body() user: UpdateUserDto) {
+    return this.usersService.update(+id, user);
   }
 
-  // read all users
+  @UseGuards(JwtAuthGuard)
   @Get()
-  async readAll(@Query("limit") limit: number) {
-    // print list of users
-
-    return {
-      request: { path: "/users", params: limit },
-      data: [
-        plainToInstance(User, {
-          id: "1",
-          name: "mahros",
-          email: "mahros.elqabasy@gmail.com",
-          password: "password",
-          phone: "+201015888272"
-        }),
-        plainToInstance(User, {
-          id: "2",
-          name: "ahmed",
-          email: "ahmed.elqabasy@gmail.com",
-          password: "password",
-          phone: "+201015888272"
-        }),
-      ].slice(0, limit || 10)
-    }
+  async readAll() {
+    return this.usersService.findAll();
   }
 
-
-  // read by user id
+  @UseGuards(JwtAuthGuard)
   @Get(":id")
-  async readById(@Param("id") id): Promise<User> {
-    return plainToInstance(User, {
-      id: id,
-      name: "mahros",
-      email: "mahros.elqabasy@gmail.com",
-      phone: "+201015888272",
-      password: "password",
-    });
-
+  async readById(@Param("id") id: string): Promise<User> {
+    const user = await this.usersService.findById(+id);
+    if (!user) {
+      throw new NotFoundException();
+    }
+    return user;
   }
-
 }
